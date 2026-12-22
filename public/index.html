@@ -16,14 +16,14 @@
         <div class="brand-mark">₹</div>
         <div>
           <div class="brand-title">MoneyFlow</div>
-          <div class="brand-sub">50-30-20 planner</div>
+          <div class="brand-sub">Smart money planner</div>
         </div>
       </div>
       <nav class="nav" id="nav">
         <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
         <button class="nav-item" data-page="income"><span class="nav-icon">↑</span>Income</button>
         <button class="nav-item" data-page="expenses"><span class="nav-icon">↓</span>Expenses</button>
-        <button class="nav-item" data-page="budget"><span class="nav-icon">◔</span>50-30-20 Budget</button>
+        <button class="nav-item" data-page="budget"><span class="nav-icon">◔</span>Smart Budget</button>
         <button class="nav-item" data-page="loans"><span class="nav-icon">◷</span>Loans</button>
         <button class="nav-item" data-page="relocation"><span class="nav-icon">✈</span>Relocation</button>
         <button class="nav-item" data-page="goals"><span class="nav-icon">◎</span>Goals & SIPs</button>
@@ -77,7 +77,7 @@
             <div class="stat-meta" id="statBalanceMeta">Income - expenses</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Savings Target (20%)</div>
+            <div class="stat-label" id="statSavingsLabel">Savings Target (20%)</div>
             <div class="stat-value" id="statSavings">₹0</div>
             <div class="stat-meta" id="statSavingsMeta">Target for the month</div>
           </div>
@@ -87,8 +87,8 @@
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h2>50-30-20 Budget</h2>
-                <p class="muted">Target vs actual for the selected month (based on net income).</p>
+                <h2 id="dashboardBudgetTitle">Smart Budget</h2>
+                <p class="muted">Target vs actual for the selected month (based on your active rule).</p>
               </div>
             </div>
             <div class="budget-bars" id="dashboardBudgetBars"></div>
@@ -148,9 +148,10 @@
             </label>
             <div class="field field-action">
               <span>&nbsp;</span>
-              <button class="btn btn-primary" id="saveSalaryBtn">Save salary</button>
+              <button class="btn btn-primary" id="saveSalaryBtn">Save &amp; auto-calculate</button>
             </div>
           </div>
+          <div class="blueprint-grid" id="salaryBlueprint"></div>
         </div>
 
         <div class="panel">
@@ -259,9 +260,24 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2>50-30-20 Budget Plan</h2>
-              <p class="muted">Calculated on your net in-hand income. Reference: <a href="https://www.rbl.bank.in/blog/banking/investment/50-30-20-rule-smart-budgeting" target="_blank" rel="noopener">RBL Bank 50-30-20 rule</a>.</p>
+              <h2 id="budgetPlanTitle">Smart Budget Plan</h2>
+              <p class="muted">Choose a budgeting principle that fits your life — not just 50-30-20. Targets update everywhere automatically.</p>
             </div>
+          </div>
+          <div class="rule-picker" id="budgetRulePicker">
+            <button type="button" class="rule-pill" data-rule="50-30-20"><strong>50 / 30 / 20</strong><span>Balanced</span></button>
+            <button type="button" class="rule-pill" data-rule="60-20-20"><strong>60 / 20 / 20</strong><span>Needs-heavy</span></button>
+            <button type="button" class="rule-pill" data-rule="70-20-10"><strong>70 / 20 / 10</strong><span>Tight budget</span></button>
+            <button type="button" class="rule-pill" data-rule="50-20-30"><strong>50 / 20 / 30</strong><span>High savings</span></button>
+            <button type="button" class="rule-pill" data-rule="40-40-20"><strong>40 / 40 / 20</strong><span>Lifestyle</span></button>
+            <button type="button" class="rule-pill" data-rule="custom"><strong>Custom</strong><span>Set your %</span></button>
+          </div>
+          <div class="custom-rule-row" id="customRuleRow" style="display:none;">
+            <label class="field"><span>Needs (%)</span><input type="number" id="customNeedPct" min="0" max="100" step="1" value="50" /></label>
+            <label class="field"><span>Wants (%)</span><input type="number" id="customWantPct" min="0" max="100" step="1" value="30" /></label>
+            <label class="field"><span>Savings / Debt (%)</span><input type="number" id="customSavingPct" min="0" max="100" step="1" value="20" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button type="button" class="btn btn-primary" id="applyCustomRuleBtn">Apply split</button></div>
+            <div class="custom-rule-msg" id="customRuleMsg"></div>
           </div>
           <div class="budget-bars" id="budgetBars"></div>
         </div>
@@ -330,13 +346,15 @@
             <input type="hidden" id="loanId" />
             <label class="field"><span>Loan name</span><input type="text" id="loanName" placeholder="e.g. Personal loan" required /></label>
             <label class="field"><span>Total / outstanding (₹)</span><input type="number" id="loanPrincipal" min="0" step="1" required /></label>
-            <label class="field"><span>Monthly EMI (₹)</span><input type="number" id="loanEmi" min="0" step="1" required /></label>
-            <label class="field"><span>Interest rate (% optional)</span><input type="number" id="loanRate" min="0" step="0.01" /></label>
+            <label class="field"><span>Interest rate (% p.a.)</span><input type="number" id="loanRate" min="0" step="0.01" placeholder="e.g. 10.5" /></label>
+            <label class="field"><span>Tenure (months)</span><input type="number" id="loanMonths" min="1" max="480" step="1" placeholder="e.g. 24" /></label>
+            <label class="field"><span>Monthly EMI (₹ auto)</span><input type="number" id="loanEmi" min="0" step="1" required /></label>
             <label class="field"><span>Start month</span><input type="month" id="loanStart" /></label>
             <label class="field"><span>End month</span><input type="month" id="loanEnd" /></label>
             <label class="field field-wide"><span>Note</span><input type="text" id="loanNote" placeholder="Optional" /></label>
             <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save loan</button></div>
           </form>
+          <div class="emi-preview" id="emiPreview" style="display:none;"></div>
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Loan</th><th>EMI</th><th>Period</th><th>Progress</th><th class="right">Outstanding</th><th></th></tr></thead>

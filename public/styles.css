@@ -383,3 +383,29 @@ a { color: var(--indigo); }
 @media (max-width: 560px) {
   .stats-grid { grid-template-columns: 1fr; }
 }
+
+/* --- Smart Budget rule picker, EMI preview, Salary Blueprint --- */
+.rule-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.rule-pill { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-radius: 12px; border: 1.5px solid #e2e8f0; background: #fff; cursor: pointer; transition: all 0.18s ease; text-align: left; }
+.rule-pill strong { font-size: 14px; color: #1e293b; }
+.rule-pill span { font-size: 12px; color: #64748b; }
+.rule-pill:hover { border-color: #6366f1; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(99,102,241,0.12); }
+.rule-pill.active { background: linear-gradient(135deg, #4f46e5, #7c3aed); border-color: transparent; color: #fff; box-shadow: 0 6px 16px rgba(79,70,229,0.28); }
+.rule-pill.active strong, .rule-pill.active span { color: #fff; }
+.custom-rule-row { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 16px; padding: 14px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1; align-items: end; }
+.custom-rule-msg { grid-column: 1 / -1; font-size: 12px; color: #dc2626; font-weight: 600; }
+
+.emi-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 14px 0 18px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(236,72,153,0.08)); border: 1px solid rgba(99,102,241,0.2); }
+.emi-stat { display: flex; flex-direction: column; gap: 4px; }
+.emi-stat span { font-size: 12px; color: #475569; font-weight: 600; }
+.emi-stat strong { font-size: 20px; color: #312e81; }
+
+.blueprint-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+.bp-card { padding: 14px 16px; border-radius: 14px; color: #fff; box-shadow: 0 6px 16px rgba(15,23,42,0.1); }
+.bp-need { background: linear-gradient(135deg, #2563eb, #3b82f6); }
+.bp-want { background: linear-gradient(135deg, #9333ea, #c084fc); }
+.bp-save { background: linear-gradient(135deg, #059669, #10b981); }
+.bp-ef { background: linear-gradient(135deg, #ea580c, #f97316); }
+.bp-label { font-size: 12px; font-weight: 700; opacity: 0.9; text-transform: uppercase; letter-spacing: 0.04em; }
+.bp-value { font-size: 22px; font-weight: 800; margin: 4px 0 2px; }
+.bp-sub { font-size: 12px; opacity: 0.88; }

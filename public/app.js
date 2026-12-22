@@ -188,14 +188,51 @@
     };
   }
 
+  const BUDGET_PRESETS = {
+    '50-30-20': { need: 50, want: 30, saving: 20, label: '50/30/20 Balanced' },
+    '60-20-20': { need: 60, want: 20, saving: 20, label: '60/20/20 Needs-Heavy' },
+    '70-20-10': { need: 70, want: 20, saving: 10, label: '70/20/10 Tight Budget' },
+    '50-20-30': { need: 50, want: 20, saving: 30, label: '50/20/30 High Savings' },
+    '40-40-20': { need: 40, want: 40, saving: 20, label: '40/40/20 Lifestyle' }
+  };
+
+  function getBudgetSplit() {
+    const rule = (state.settings && state.settings.budgetRule) || '50-30-20';
+    if (rule === 'custom' && state.settings.customSplit) {
+      const s = state.settings.customSplit;
+      const sumP = parseNum(s.need) + parseNum(s.want) + parseNum(s.saving);
+      if (sumP > 0) return { need: parseNum(s.need), want: parseNum(s.want), saving: parseNum(s.saving), rule: 'custom', label: `Custom ${s.need}/${s.want}/${s.saving}` };
+    }
+    const p = BUDGET_PRESETS[rule] || BUDGET_PRESETS['50-30-20'];
+    return { ...p, rule: BUDGET_PRESETS[rule] ? rule : '50-30-20' };
+  }
+
   function budgetTargets(ym) {
     const income = getMonthIncome(ym).total;
+    const sp = getBudgetSplit();
     return {
       income,
-      need: income * 0.5,
-      want: income * 0.3,
-      saving: income * 0.2
+      split: sp,
+      need: income * (sp.need / 100),
+      want: income * (sp.want / 100),
+      saving: income * (sp.saving / 100)
     };
+  }
+
+  function calcEMI(principal, annualRatePct, months) {
+    const P = parseNum(principal);
+    const n = parseInt(months, 10);
+    if (P <= 0 || !n || n <= 0) return { emi: 0, totalInterest: 0, totalPayable: 0 };
+    const r = parseNum(annualRatePct) / 12 / 100;
+    let emi;
+    if (r === 0) {
+      emi = P / n;
+    } else {
+      const pow = Math.pow(1 + r, n);
+      emi = (P * r * pow) / (pow - 1);
+    }
+    const totalPayable = emi * n;
+    return { emi: Math.round(emi), totalInterest: Math.round(totalPayable - P), totalPayable: Math.round(totalPayable) };
   }
 
   function fmtPct(n) { return (Math.round(n * 10) / 10).toFixed(1) + '%'; }
@@ -207,7 +244,7 @@
     dashboard: ['Dashboard', 'Your monthly money snapshot at a glance.'],
     income: ['Income', 'Manage your salary and other income.'],
     expenses: ['Expenses', 'Track every expense, categorize it, and attach bills.'],
-    budget: ['50-30-20 Budget', 'See targets vs actuals and get suggestions.'],
+    budget: ['Smart Budget', 'Choose a budget principle, see targets vs actuals, and get suggestions.'],
     loans: ['Loans', 'Track loan balance, EMIs, and repayment progress.'],
     relocation: ['Relocation / One-time Costs', 'Track one-time move or project costs separately.'],
     goals: ['Goals & SIPs', 'Plan savings, SIPs, and payoff goals.'],
@@ -261,6 +298,8 @@
     $('statBalanceMeta').textContent = balance >= 0 ? 'Left after expenses' : 'Over budget this month';
     $('statBalance').style.color = balance >= 0 ? 'var(--green)' : 'var(--red)';
     $('statSavings').textContent = fmt(targets.saving);
+    if ($('statSavingsLabel')) $('statSavingsLabel').textContent = `Savings Target (${targets.split.saving}%)`;
+    if ($('dashboardBudgetTitle')) $('dashboardBudgetTitle').textContent = `Budget Split (${targets.split.label})`;
     const savedActual = totals.saving;
     $('statSavingsMeta').textContent = `Actual saved/debt bucket: ${fmt(savedActual)}`;
 
@@ -293,10 +332,11 @@
   function buildBudgetBarsHTML(ym) {
     const totals = getBucketTotals(ym);
     const targets = budgetTargets(ym);
+    const sp = targets.split;
     const rows = [
-      { key: 'need', name: 'Needs', targetPct: 50, color: '' },
-      { key: 'want', name: 'Wants', targetPct: 30, color: '' },
-      { key: 'saving', name: 'Savings / Debt', targetPct: 20, color: '' }
+      { key: 'need', name: 'Needs', targetPct: sp.need, color: '' },
+      { key: 'want', name: 'Wants', targetPct: sp.want, color: '' },
+      { key: 'saving', name: 'Savings / Debt', targetPct: sp.saving, color: '' }
     ];
     return rows.map(r => {
       const actual = totals[r.key];
@@ -420,10 +460,34 @@
       </tr>`).join('') : `<tr><td colspan="6" class="empty">No income entries yet.</td></tr>`;
   }
 
+  function renderSalaryBlueprint() {
+    const el = $('salaryBlueprint');
+    if (!el) return;
+    const salary = parseNum(state.settings.monthlySalary);
+    if (salary <= 0) { el.innerHTML = ''; return; }
+    const sp = getBudgetSplit();
+    const needs = salary * (sp.need / 100);
+    const wants = salary * (sp.want / 100);
+    const savings = salary * (sp.saving / 100);
+    const totalEmis = state.loans.reduce((s, l) => s + parseNum(l.emi), 0);
+    const sipCapacity = Math.max(0, savings - totalEmis);
+    const emergencyFund = Math.round(needs * 6);
+    el.innerHTML = `
+      <div class="bp-card bp-need"><div class="bp-label">Needs (${sp.need}%)</div><div class="bp-value">${fmt(needs)}</div><div class="bp-sub">Rent, bills, groceries</div></div>
+      <div class="bp-card bp-want"><div class="bp-label">Wants (${sp.want}%)</div><div class="bp-value">${fmt(wants)}</div><div class="bp-sub">Dining, shopping, fun</div></div>
+      <div class="bp-card bp-save"><div class="bp-label">Savings / Debt (${sp.saving}%)</div><div class="bp-value">${fmt(savings)}</div><div class="bp-sub">${totalEmis ? `After ${fmt(totalEmis)} EMI → ${fmt(sipCapacity)} free` : 'Available for SIPs & goals'}</div></div>
+      <div class="bp-card bp-ef"><div class="bp-label">Emergency Fund Goal</div><div class="bp-value">${fmt(emergencyFund)}</div><div class="bp-sub">6× monthly needs</div></div>
+    `;
+  }
+
   function bindIncome() {
     $('saveSalaryBtn').addEventListener('click', () => {
-      state.settings.monthlySalary = parseNum($('salaryInput').value);
-      saveState(); renderAll();
+      const val = parseNum($('salaryInput').value);
+      state.settings.monthlySalary = val;
+      if (state.sixMonthPlan && Array.isArray(state.sixMonthPlan)) {
+        state.sixMonthPlan.forEach(r => { if (!r.manualIncome) r.income = val; });
+      }
+      saveState(); renderAll(); renderSalaryBlueprint();
     });
     $('incomeForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -666,7 +730,22 @@
 
   // ---------- Budget page ----------
   function renderBudget() {
+    const sp = getBudgetSplit();
+    if ($('budgetPlanTitle')) $('budgetPlanTitle').textContent = `Smart Budget Plan (${sp.label})`;
+    $$('#budgetRulePicker .rule-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.rule === sp.rule);
+    });
+    const customRow = $('customRuleRow');
+    if (customRow) {
+      customRow.style.display = sp.rule === 'custom' ? 'grid' : 'none';
+      if (sp.rule === 'custom') {
+        $('customNeedPct').value = sp.need;
+        $('customWantPct').value = sp.want;
+        $('customSavingPct').value = sp.saving;
+      }
+    }
     $('budgetBars').innerHTML = buildBudgetBarsHTML(currentMonth);
+    renderSalaryBlueprint();
     $('budgetSuggestions').innerHTML = buildSuggestionsHTML(currentMonth);
     renderPlan6();
 
@@ -743,7 +822,65 @@
     }).join('') : `<tr><td colspan="5" class="empty">No EMI payments logged yet.</td></tr>`;
   }
 
+  function bindBudget() {
+    const picker = $('budgetRulePicker');
+    if (picker) {
+      picker.addEventListener('click', (e) => {
+        const btn = e.target.closest('.rule-pill');
+        if (!btn) return;
+        const rule = btn.dataset.rule;
+        state.settings.budgetRule = rule;
+        if (rule !== 'custom') {
+          saveState();
+        }
+        renderAll();
+      });
+    }
+    const applyBtn = $('applyCustomRuleBtn');
+    if (applyBtn) {
+      applyBtn.addEventListener('click', () => {
+        const n = parseNum($('customNeedPct').value);
+        const w = parseNum($('customWantPct').value);
+        const s = parseNum($('customSavingPct').value);
+        const msg = $('customRuleMsg');
+        if (Math.abs((n + w + s) - 100) > 0.01) {
+          if (msg) msg.textContent = `Percentages must add up to 100% (currently ${n + w + s}%).`;
+          return;
+        }
+        if (msg) msg.textContent = '';
+        state.settings.budgetRule = 'custom';
+        state.settings.customSplit = { need: n, want: w, saving: s };
+        saveState();
+        renderAll();
+      });
+    }
+  }
+
   function bindLoans() {
+    ['loanPrincipal', 'loanRate', 'loanMonths'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('input', updateEmiPreview);
+    });
+    function updateEmiPreview() {
+      const p = parseNum($('loanPrincipal').value);
+      const r = parseNum($('loanRate').value);
+      const m = parseInt($('loanMonths').value, 10);
+      const preview = $('emiPreview');
+      if (p > 0 && m > 0) {
+        const res = calcEMI(p, r, m);
+        $('loanEmi').value = res.emi;
+        if (preview) {
+          preview.style.display = 'grid';
+          preview.innerHTML = `
+            <div class="emi-stat"><span>Monthly EMI</span><strong>${fmt(res.emi)}</strong></div>
+            <div class="emi-stat"><span>Total Interest</span><strong>${fmt(res.totalInterest)}</strong></div>
+            <div class="emi-stat"><span>Total Payable</span><strong>${fmt(res.totalPayable)}</strong></div>
+          `;
+        }
+      } else if (preview) {
+        preview.style.display = 'none';
+      }
+    }
     $('loanForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const id = $('loanId').value || uid();
@@ -760,6 +897,7 @@
       const idx = state.loans.findIndex(x => x.id === id);
       if (idx >= 0) state.loans[idx] = entry; else state.loans.push(entry);
       $('loanForm').reset(); $('loanId').value = '';
+      if ($('emiPreview')) $('emiPreview').style.display = 'none';
       saveState(); renderAll();
     });
     $('loanTableBody').addEventListener('click', (e) => {
@@ -1351,6 +1489,7 @@
     bindNav();
     bindIncome();
     bindExpenses();
+    bindBudget();
     bindLoans();
     bindRelocation();
     bindGoals();
