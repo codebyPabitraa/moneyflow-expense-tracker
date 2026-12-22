@@ -1,4 +1,4 @@
-﻿# MoneyFlow (Dynamic) — Personal 50-30-20 Money Management App
+# MoneyFlow (Dynamic) — Personal 50-30-20 Money Management App
 
 This is the **dynamic** version (Node.js + Express). Your data is saved to `data.json` on the server (and also cached in browser localStorage as fallback).
 

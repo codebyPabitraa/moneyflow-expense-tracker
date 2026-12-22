@@ -1,8 +1,8 @@
-﻿{
+{
   "name": "moneyflow-dynamic",
   "version": "1.0.0",
   "private": true,
-  "description": "Personal 50-30-20 money management web app with local AI advisor",
+  "description": "Expense and budget tracker with 50-30-20 budgeting and optional AI advisor",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
