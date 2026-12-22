@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Money Management - 50/30/20 Budget</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">₹</div>
+        <div>
+          <div class="brand-title">MoneyFlow</div>
+          <div class="brand-sub">50-30-20 planner</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+        <button class="nav-item" data-page="income"><span class="nav-icon">↑</span>Income</button>
+        <button class="nav-item" data-page="expenses"><span class="nav-icon">↓</span>Expenses</button>
+        <button class="nav-item" data-page="budget"><span class="nav-icon">◔</span>50-30-20 Budget</button>
+        <button class="nav-item" data-page="loans"><span class="nav-icon">◷</span>Loans</button>
+        <button class="nav-item" data-page="relocation"><span class="nav-icon">✈</span>Relocation</button>
+        <button class="nav-item" data-page="goals"><span class="nav-icon">◎</span>Goals & SIPs</button>
+        <button class="nav-item" data-page="bills"><span class="nav-icon">▤</span>Bills & Attachments</button>
+        <button class="nav-item" data-page="advisor"><span class="nav-icon">✦</span>AI Advisor</button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>Settings / References</button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="sidebar-foot-label">Expense Tracker</div>
+        <div class="sidebar-foot-value">Track every rupee</div>
+        <div class="sidebar-foot-note">Your data stays private in your browser/server.</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Dashboard</h1>
+          <p class="topbar-sub" id="pageSubtitle">Your monthly money snapshot at a glance.</p>
+        </div>
+        <div class="topbar-controls">
+          <label class="month-picker">
+            <span>Month</span>
+            <input type="month" id="monthPicker" />
+          </label>
+          <button class="btn btn-primary" id="quickAddBtn">+ Add expense</button>
+        </div>
+      </header>
+
+      <!-- DASHBOARD -->
+      <section class="page active" id="page-dashboard">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Monthly Income</div>
+            <div class="stat-value" id="statIncome">₹0</div>
+            <div class="stat-meta" id="statIncomeMeta">Net in-hand</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Expenses</div>
+            <div class="stat-value" id="statExpenses">₹0</div>
+            <div class="stat-meta" id="statExpensesMeta">This month</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Net Balance</div>
+            <div class="stat-value" id="statBalance">₹0</div>
+            <div class="stat-meta" id="statBalanceMeta">Income - expenses</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Savings Target (20%)</div>
+            <div class="stat-value" id="statSavings">₹0</div>
+            <div class="stat-meta" id="statSavingsMeta">Target for the month</div>
+          </div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>50-30-20 Budget</h2>
+                <p class="muted">Target vs actual for the selected month (based on net income).</p>
+              </div>
+            </div>
+            <div class="budget-bars" id="dashboardBudgetBars"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Insights & Suggestions</h2>
+                <p class="muted">Automatic suggestions based on your numbers.</p>
+              </div>
+            </div>
+            <div class="suggestions" id="suggestionsList"></div>
+          </div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Recent Expenses</h2>
+                <p class="muted">Latest entries for the selected month.</p>
+              </div>
+              <button class="btn btn-ghost" data-goto="expenses">View all</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Date</th><th>Category</th><th>Bucket</th><th>Note</th><th class="right">Amount</th></tr></thead>
+                <tbody id="recentExpensesBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Upcoming / Important</h2>
+                <p class="muted">Loans, goals, and key reminders.</p>
+              </div>
+            </div>
+            <div class="upcoming-list" id="upcomingList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INCOME -->
+      <section class="page" id="page-income">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Monthly Salary (Primary)</h2>
+              <p class="muted">Set your in-hand monthly salary. This drives the 50-30-20 calculation.</p>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="field">
+              <span>Monthly in-hand salary (₹)</span>
+              <input type="number" id="salaryInput" min="0" step="100" />
+            </label>
+            <div class="field field-action">
+              <span>&nbsp;</span>
+              <button class="btn btn-primary" id="saveSalaryBtn">Save salary</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Other Income</h2>
+              <p class="muted">Add bonuses or any other income.</p>
+            </div>
+          </div>
+          <form class="form-grid" id="incomeForm">
+            <input type="hidden" id="incomeId" />
+            <label class="field"><span>Source</span><input type="text" id="incomeSource" placeholder="e.g. Bonus" required /></label>
+            <label class="field"><span>Amount (₹)</span><input type="number" id="incomeAmount" min="0" step="1" required /></label>
+            <label class="field"><span>Date</span><input type="date" id="incomeDate" required /></label>
+            <label class="field"><span>Type</span>
+              <select id="incomeType"><option value="salary">Salary</option><option value="bonus">Bonus</option><option value="other" selected>Other</option></select>
+            </label>
+            <label class="field field-wide"><span>Note</span><input type="text" id="incomeNote" placeholder="Optional note" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save income</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Date</th><th>Source</th><th>Type</th><th>Note</th><th class="right">Amount</th><th></th></tr></thead>
+              <tbody id="incomeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- EXPENSES -->
+      <section class="page" id="page-expenses">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Add / Edit Expense</h2>
+              <p class="muted">Track every expense. Attach a bill if you want. You can edit entries anytime.</p>
+            </div>
+          </div>
+          <form class="form-grid" id="expenseForm">
+            <input type="hidden" id="expenseId" />
+            <label class="field"><span>Amount (₹)</span><input type="number" id="expenseAmount" min="0" step="1" required /></label>
+            <label class="field"><span>Date</span><input type="date" id="expenseDate" required /></label>
+            <label class="field"><span>Bucket (50-30-20)</span>
+              <select id="expenseBucket">
+                <option value="need">Need (50%)</option>
+                <option value="want">Want (30%)</option>
+                <option value="saving">Savings / Debt (20%)</option>
+              </select>
+            </label>
+            <label class="field"><span>Category</span><select id="expenseCategory"></select></label>
+            <label class="field"><span>Payment mode</span>
+              <select id="expensePayment">
+                <option value="">Select</option>
+                <option>UPI</option>
+                <option>Card</option>
+                <option>Cash</option>
+                <option>Net Banking</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <label class="field"><span>Recurring?</span>
+              <select id="expenseRecurring"><option value="no">No (one-time)</option><option value="yes">Yes (monthly)</option></select>
+            </label>
+            <label class="field field-wide"><span>Note / merchant</span><input type="text" id="expenseNote" placeholder="e.g. Swiggy, rent, flight ticket" /></label>
+            <label class="field field-wide">
+              <span>Attach bill / payment screenshot (optional)</span>
+              <input type="file" id="expenseBill" accept="image/*,.pdf" />
+              <div class="help-text">Attach a bill or UPI/card payment screenshot. The file is saved locally in your browser (attached to this expense).</div>
+            </label>
+            <div class="field field-wide" id="billPreviewWrap" style="display:none;">
+              <span>Attached bill preview</span>
+              <div id="billPreview" class="bill-preview"></div>
+              <button type="button" class="btn btn-ghost btn-small" id="removeBillBtn">Remove attachment</button>
+            </div>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save expense</button></div>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-ghost" type="button" id="resetExpenseBtn">Clear form</button></div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Expense List</h2>
+              <p class="muted">Filter and review your expenses for the selected month.</p>
+            </div>
+            <div class="filters">
+              <select id="filterBucket">
+                <option value="all">All buckets</option>
+                <option value="need">Needs</option>
+                <option value="want">Wants</option>
+                <option value="saving">Savings/Debt</option>
+              </select>
+              <input type="text" id="filterSearch" placeholder="Search note/category" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Date</th><th>Category</th><th>Bucket</th><th>Note</th><th>Bill</th><th class="right">Amount</th><th></th></tr></thead>
+              <tbody id="expenseTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- BUDGET -->
+      <section class="page" id="page-budget">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>50-30-20 Budget Plan</h2>
+              <p class="muted">Calculated on your net in-hand income. Reference: <a href="https://www.rbl.bank.in/blog/banking/investment/50-30-20-rule-smart-budgeting" target="_blank" rel="noopener">RBL Bank 50-30-20 rule</a>.</p>
+            </div>
+          </div>
+          <div class="budget-bars" id="budgetBars"></div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <div class="panel-head"><div><h2>Category Breakdown</h2><p class="muted">Where your money went this month.</p></div></div>
+            <div id="categoryBreakdown" class="breakdown"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Budget Suggestions</h2><p class="muted">Based on your actual numbers.</p></div></div>
+            <div id="budgetSuggestions" class="suggestions"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>6-Month Plan</h2>
+              <p class="muted">Plan your next 6 months. Edit amounts and see balances update automatically.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table plan-table">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th class="right">Income</th>
+                  <th class="right">Rent/Deposit</th>
+                  <th class="right">Loan EMI</th>
+                  <th class="right">Family</th>
+                  <th class="right">Food/Misc</th>
+                  <th class="right">Phone</th>
+                  <th class="right">Travel/One-time</th>
+                  <th class="right">Other</th>
+                  <th class="right">Total Out</th>
+                  <th class="right">Balance</th>
+                </tr>
+              </thead>
+              <tbody id="sixMonthBody"></tbody>
+            </table>
+          </div>
+          <p class="help-text" id="sixMonthNote"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h2>Planned Fixed Monthly Obligations</h2><p class="muted">These are your known recurring commitments (editable in their sections).</p></div></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Item</th><th>Bucket</th><th>Frequency</th><th class="right">Amount</th></tr></thead>
+              <tbody id="fixedObligationsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- LOANS -->
+      <section class="page" id="page-loans">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Loan Tracker</h2>
+              <p class="muted">Track your loan and monthly EMI payments.</p>
+            </div>
+          </div>
+          <form class="form-grid" id="loanForm">
+            <input type="hidden" id="loanId" />
+            <label class="field"><span>Loan name</span><input type="text" id="loanName" placeholder="e.g. Personal loan" required /></label>
+            <label class="field"><span>Total / outstanding (₹)</span><input type="number" id="loanPrincipal" min="0" step="1" required /></label>
+            <label class="field"><span>Monthly EMI (₹)</span><input type="number" id="loanEmi" min="0" step="1" required /></label>
+            <label class="field"><span>Interest rate (% optional)</span><input type="number" id="loanRate" min="0" step="0.01" /></label>
+            <label class="field"><span>Start month</span><input type="month" id="loanStart" /></label>
+            <label class="field"><span>End month</span><input type="month" id="loanEnd" /></label>
+            <label class="field field-wide"><span>Note</span><input type="text" id="loanNote" placeholder="Optional" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save loan</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Loan</th><th>EMI</th><th>Period</th><th>Progress</th><th class="right">Outstanding</th><th></th></tr></thead>
+              <tbody id="loanTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h2>EMI Payment Log</h2><p class="muted">Mark EMIs as paid (this also helps your monthly tracking).</p></div></div>
+          <form class="form-grid" id="emiForm">
+            <label class="field"><span>Loan</span><select id="emiLoan"></select></label>
+            <label class="field"><span>Amount (₹)</span><input type="number" id="emiAmount" min="0" step="1" required /></label>
+            <label class="field"><span>Date</span><input type="date" id="emiDate" required /></label>
+            <label class="field"><span>Note</span><input type="text" id="emiNote" placeholder="e.g. Jan EMI paid" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Log EMI payment</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Date</th><th>Loan</th><th>Note</th><th class="right">Amount</th><th></th></tr></thead>
+              <tbody id="emiTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RELOCATION -->
+      <section class="page" id="page-relocation">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Relocation / One-time Costs</h2>
+              <p class="muted">Track one-time move costs separately. Move month: January 2027.</p>
+            </div>
+          </div>
+          <div class="stats-grid stats-grid-3">
+            <div class="stat-card"><div class="stat-label">Planned Total</div><div class="stat-value" id="relocPlanned">₹0</div><div class="stat-meta">Estimated</div></div>
+            <div class="stat-card"><div class="stat-label">Actual Total</div><div class="stat-value" id="relocActual">₹0</div><div class="stat-meta">Spent/paid</div></div>
+            <div class="stat-card"><div class="stat-label">Difference</div><div class="stat-value" id="relocDiff">₹0</div><div class="stat-meta">Actual - planned</div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2>Add / Edit Relocation Item</h2><p class="muted">Includes deposit, travel, prepaid, and setup costs.</p></div></div>
+          <form class="form-grid" id="relocForm">
+            <input type="hidden" id="relocId" />
+            <label class="field"><span>Item</span><input type="text" id="relocName" placeholder="e.g. Flight" required /></label>
+            <label class="field"><span>Planned (₹)</span><input type="number" id="relocPlannedAmt" min="0" step="1" required /></label>
+            <label class="field"><span>Actual (₹)</span><input type="number" id="relocActualAmt" min="0" step="1" /></label>
+            <label class="field"><span>Date</span><input type="date" id="relocDate" /></label>
+            <label class="field"><span>Status</span><select id="relocStatus"><option value="planned">Planned</option><option value="paid">Paid</option></select></label>
+            <label class="field field-wide"><span>Note</span><input type="text" id="relocNote" placeholder="Optional" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save item</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Item</th><th>Date</th><th>Status</th><th>Note</th><th class="right">Planned</th><th class="right">Actual</th><th></th></tr></thead>
+              <tbody id="relocTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- GOALS & SIPs -->
+      <section class="page" id="page-goals">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Goals & SIPs</h2>
+              <p class="muted">Track savings goals and SIPs/investments. Your 20% bucket target supports this.</p>
+            </div>
+          </div>
+          <form class="form-grid" id="goalForm">
+            <input type="hidden" id="goalId" />
+            <label class="field"><span>Name</span><input type="text" id="goalName" placeholder="e.g. Emergency fund / SIP" required /></label>
+            <label class="field"><span>Type</span>
+              <select id="goalType"><option value="SIP">SIP</option><option value="Emergency Fund">Emergency Fund</option><option value="Investment">Investment</option><option value="Savings Goal">Savings Goal</option><option value="Debt Payoff">Debt Payoff</option></select>
+            </label>
+            <label class="field"><span>Monthly amount (₹)</span><input type="number" id="goalMonthly" min="0" step="1" /></label>
+            <label class="field"><span>Target amount (₹)</span><input type="number" id="goalTarget" min="0" step="1" /></label>
+            <label class="field"><span>Saved so far (₹)</span><input type="number" id="goalSaved" min="0" step="1" /></label>
+            <label class="field"><span>Due day (optional)</span><input type="number" id="goalDueDay" min="1" max="31" placeholder="e.g. 5" /></label>
+            <label class="field field-wide"><span>Note</span><input type="text" id="goalNote" placeholder="Optional" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save goal/SIP</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Name</th><th>Type</th><th>Monthly</th><th>Progress</th><th class="right">Saved / Target</th><th></th></tr></thead>
+              <tbody id="goalTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- BILLS -->
+      <section class="page" id="page-bills">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Bills & Payment Attachments</h2>
+              <p class="muted">Attach bill images/PDFs or UPI/card payment screenshots. Attachments are stored locally in your browser and linked to expenses.</p>
+            </div>
+          </div>
+          <div class="upload-zone">
+            <label class="field">
+              <span>Upload a bill / payment screenshot (quick attach)</span>
+              <input type="file" id="quickBillUpload" accept="image/*,.pdf" />
+            </label>
+            <p class="help-text">Quick upload creates a draft expense with the bill attached — you can then fill amount/category and save it. (No automatic OCR/cross-checking; you control the details.)</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2>Attached Bills</h2><p class="muted">All expenses that have a bill/attachment.</p></div></div>
+          <div id="billsGallery" class="bills-gallery"></div>
+        </div>
+      </section>
+
+      <!-- AI ADVISOR -->
+      <section class="page" id="page-advisor">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Personal AI Advisor (RAG)</h2>
+              <p class="muted">Personalized to your MoneyFlow data only. It uses your salary, expenses, loans, goals, and relocation data as context to suggest SIPs, loan handling, cost reduction, and recovery steps.</p>
+            </div>
+            <div class="pill info" id="aiModePill">Mode: checking...</div>
+          </div>
+          <div class="chat-layout">
+            <div class="chat-box">
+              <div class="chat-messages" id="chatMessages">
+                <div class="chat-msg bot">
+                  <div class="chat-bubble">Hi! I’m your personal money advisor. Ask me about budgeting, SIPs, loans, cost reduction, or how to recover if your budget goes off track. I’ll answer using your saved data.</div>
+                </div>
+              </div>
+              <div class="chat-input-row">
+                <textarea id="chatInput" rows="2" placeholder="Ask: How much SIP should I start? / How can I reduce costs? / How do I handle my loan?"></textarea>
+                <button class="btn btn-primary" id="chatSendBtn">Send</button>
+              </div>
+              <div class="chat-quick">
+                <button class="btn btn-ghost btn-small quick-q" data-q="Suggest a monthly SIP plan for me based on my salary and expenses.">SIP plan</button>
+                <button class="btn btn-ghost btn-small quick-q" data-q="How should I handle my loan and when should I repay my friend?">Loan plan</button>
+                <button class="btn btn-ghost btn-small quick-q" data-q="How can I reduce my monthly costs without hurting essentials?">Reduce costs</button>
+                <button class="btn btn-ghost btn-small quick-q" data-q="My budget went off track this month. How do I repair it?">Repair budget</button>
+              </div>
+            </div>
+            <div class="chat-side">
+              <div class="chat-side-card">
+                <div class="chat-side-title">What this AI uses</div>
+                <p class="muted">It reads your saved MoneyFlow data (income, expenses, loans, goals, relocation) and answers only from that context.</p>
+              </div>
+              <div class="chat-side-card">
+                <div class="chat-side-title">LLM mode (optional)</div>
+                <p class="muted">Works now with built-in rule-based advice. For full LLM chat, set <code>GROQ_API_KEY</code> before starting the server (see README commands).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS / REFERENCES -->
+      <section class="page" id="page-settings">
+        <div class="panel">
+          <div class="panel-head"><div><h2>Settings</h2><p class="muted">Adjust your preferences. Changes are saved locally.</p></div></div>
+          <div class="form-grid">
+            <label class="field"><span>Currency symbol</span><input type="text" id="settingCurrency" value="₹" /></label>
+            <label class="field"><span>Budget base</span>
+              <select id="settingBase"><option value="net">Net / In-hand (recommended)</option><option value="gross">Gross</option></select>
+            </label>
+            <label class="field field-wide"><span>Default monthly salary (₹)</span><input type="number" id="settingSalary" min="0" step="100" /></label>
+            <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" id="saveSettingsBtn">Save settings</button></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h2>Data Backup</h2><p class="muted">Export your data as JSON (backup) or import it back. You can also reset to the default plan.</p></div></div>
+          <div class="actions-row">
+            <button class="btn btn-primary" id="exportBtn">Export data (JSON)</button>
+            <label class="btn btn-ghost file-btn">Import data (JSON)<input type="file" id="importInput" accept="application/json" hidden /></label>
+            <button class="btn btn-danger" id="resetDataBtn">Reset to default plan</button>
+          </div>
+          <p class="help-text">Your data is stored only in this browser (localStorage). Export a backup if you clear browser data or switch devices.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h2>References & Guidance</h2><p class="muted">Useful references for your 50-30-20 plan.</p></div></div>
+          <div class="references">
+            <a class="ref-card" href="https://www.rbl.bank.in/blog/banking/investment/50-30-20-rule-smart-budgeting" target="_blank" rel="noopener">
+              <div class="ref-title">RBL Bank: The 50/30/20 Rule</div>
+              <div class="ref-desc">The reference you chose. Explains Needs/Wants/Savings split on after-tax income.</div>
+            </a>
+            <div class="ref-card ref-card-static">
+              <div class="ref-title">How to use this tracker</div>
+              <div class="ref-desc">Set your monthly income, add expenses, and review the 50-30-20 budget. Use the 6-month plan for long-run visibility and the AI Advisor for suggestions.</div>
+            </div>
+            <div class="ref-card ref-card-static">
+              <div class="ref-title">Tip: Pay yourself first</div>
+              <div class="ref-desc">Automate savings/SIP on salary day. Track every bill and review your budget weekly.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>MoneyFlow — expense & budget tracker. Your data stays private.</span>
+        <span id="saveStatus" class="save-status">Saved</span>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal" id="expenseModal">
+    <div class="modal-card">
+      <div class="modal-head"><h3>Quick add expense</h3><button class="icon-btn" id="closeModalBtn">✕</button></div>
+      <p class="muted">Use the Expenses page for full details and bill attachments.</p>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="goToExpensesBtn">Go to Expenses</button>
+        <button class="btn btn-ghost" id="cancelModalBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+﻿{
+  "name": "moneyflow-dynamic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal 50-30-20 money management web app with local AI advisor",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
