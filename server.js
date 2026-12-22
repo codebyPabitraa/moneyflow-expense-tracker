@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -162,7 +163,7 @@ async function callLLM(question, context) {
   if (!apiKey) return null;
   const isGroq = !!groqKey || (process.env.LLM_PROVIDER || '').toLowerCase() === 'groq';
   const base = (process.env.LLM_BASE_URL || process.env.OPENAI_BASE_URL || (isGroq ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1')).replace(/\/$/, '');
-  const model = process.env.LLM_MODEL || process.env.OPENAI_MODEL || (isGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+  const model = process.env.LLM_MODEL || process.env.OPENAI_MODEL || (isGroq ? 'openai/gpt-oss-120b' : 'gpt-4o-mini');
   const body = {
     model,
     temperature: 0.3,
