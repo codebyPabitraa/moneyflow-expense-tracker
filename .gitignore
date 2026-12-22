@@ -7,3 +7,5 @@ data.json
 _patch*.js
 _p.js
 .DS_Store
+
+.env*
