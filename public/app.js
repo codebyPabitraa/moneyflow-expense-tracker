@@ -55,59 +55,107 @@
     };
   }
 
-  async function loadState() {
-    // Try server first (dynamic mode), fallback to localStorage
+  let currentUser = null;
+  let currentVisitorId = null;
+  function visitorId() {
+    if (currentVisitorId) return currentVisitorId;
     try {
-      const res = await fetch('/api/data', { cache: 'no-store' });
-      if (res.ok) {
-        const parsed = await res.json();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed)); // local cache
-        serverDataAvailable = true;
-        return Object.assign(defaultState(), parsed);
+      let v = localStorage.getItem('moneyflow_visitor');
+      if (!v) {
+        v = 'v_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        localStorage.setItem('moneyflow_visitor', v);
       }
-    } catch (e) { /* server not available, fallback */ }
+      currentVisitorId = v;
+    } catch (e) { currentVisitorId = 'v_anon'; }
+    return currentVisitorId;
+  }
+
+  function track(type, meta) {
+    try {
+      fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({ type: type || 'pageview', path: location.pathname || '/', visitorId: visitorId(), meta: meta || null })
+      }).catch(() => {});
+    } catch (e) { /* analytics must never break the app */ }
+  }
+
+  function readLocalState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultState();
+      if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return Object.assign(defaultState(), parsed);
-    } catch (e) {
-      console.warn('Could not load saved data, using defaults.', e);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) { return null; }
+  }
+
+  async function loadState() {
+    // 1) Who is signed in? Accounts are optional — guests still work fully in this browser.
+    try {
+      const res = await fetch('/api/auth', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        currentUser = data.user || null;
+      }
+    } catch (e) { /* static/offline mode */ }
+
+    // 2) Signed in -> cloud state first; if cloud is empty, upload local data.
+    if (currentUser) {
+      try {
+        const res = await fetch('/api/data', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.state && typeof data.state === 'object') {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data.state));
+            return Object.assign(defaultState(), data.state);
+          }
+        }
+      } catch (e) { /* fall back to local */ }
+      const local = readLocalState();
+      if (local) {
+        const merged = Object.assign(defaultState(), local);
+        state = merged;
+        setTimeout(() => saveState(true), 60);
+        return merged;
+      }
       return defaultState();
     }
+
+    // 3) Guest -> localStorage only.
+    const local = readLocalState();
+    return local ? Object.assign(defaultState(), local) : defaultState();
   }
 
   let state = defaultState();
-  let serverDataAvailable = false;
   let currentMonth = monthISO();
   let editingExpenseBill = null; // dataURL for form
 
   let saveTimer = null;
-  function saveState() {
+  function saveState(immediate) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { console.warn('local cache save failed', e); }
-    showSave('Saving...');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      if (!serverDataAvailable) {
-        showSave('Saved locally');
-        return;
-      }
+    const sync = async () => {
+      if (!currentUser) { showSave('Saved locally'); return; }
+      showSave('Saving to cloud...');
       try {
-        const res = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) });
-        if (!res.ok) throw new Error('Server save failed');
-        showSave('Saved');
+        const res = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }) });
+        if (!res.ok) throw new Error('Cloud save failed');
+        showSave('Synced to cloud');
       } catch (e) {
         console.error(e);
-        showSave('Saved locally (server offline)');
+        showSave('Saved locally (cloud sync failed)', true);
       }
-    }, 250);
+    };
+    if (immediate) sync(); else saveTimer = setTimeout(sync, 400);
   }
-  function showSave(msg) {
+  function showSave(msg, isError) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
-    el.style.color = msg === 'Saved' ? '#5e7a66' : '#c44a3a';
+    el.style.color = isError ? '#c44a3a' : '#5e7a66';
     clearTimeout(showSave._t);
-    showSave._t = setTimeout(() => { el.textContent = 'Saved'; el.style.color = '#5e7a66'; }, 1800);
+    showSave._t = setTimeout(() => { el.textContent = currentUser ? 'Synced to cloud' : 'Saved locally'; el.style.color = '#5e7a66'; }, 2200);
   }
   // ---------- Calculations ----------
   function getMonthIncome(ym) {
@@ -165,7 +213,8 @@
     goals: ['Goals & SIPs', 'Plan savings, SIPs, and payoff goals.'],
     bills: ['Bills & Attachments', 'Keep bill images and payment screenshots with your records.'],
     advisor: ['AI Advisor', 'Personalized suggestions based on your own money data.'],
-    settings: ['Settings / References', 'Preferences, backup, and helpful references.']
+    settings: ['Settings / References', 'Preferences, account, backup, and helpful references.'],
+    usage: ['Usage Analytics (Admin)', 'See who is using MoneyFlow right now — live from the database.']
   };
 
   function showPage(name) {
@@ -175,6 +224,8 @@
     $('pageTitle').textContent = meta[0];
     $('pageSubtitle').textContent = meta[1];
     renderAll();
+    if (name === 'usage') renderUsage();
+    else track('view', { view: name });
   }
 
   // ---------- Rendering ----------
@@ -576,27 +627,27 @@
     ensurePlan6();
     const rows = state.plan6;
     $('sixMonthBody').innerHTML = rows.map((r, idx) => {
-      const total = num(r.rent)+num(r.loan)+num(r.family)+num(r.food)+num(r.phone)+num(r.travel)+num(r.friend);
-      const bal = num(r.income) - total;
+      const total = parseNum(r.rent)+parseNum(r.loan)+parseNum(r.family)+parseNum(r.food)+parseNum(r.phone)+parseNum(r.travel)+parseNum(r.friend);
+      const bal = parseNum(r.income) - total;
       return '<tr>' +
         '<td><strong>' + esc(r.label || r.month) + '</strong><div class="muted">' + esc(r.note||'') + '</div></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="income" type="number" value="'+num(r.income)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="rent" type="number" value="'+num(r.rent)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="loan" type="number" value="'+num(r.loan)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="family" type="number" value="'+num(r.family)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="food" type="number" value="'+num(r.food)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="phone" type="number" value="'+num(r.phone)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="travel" type="number" value="'+num(r.travel)+'" /></td>' +
-        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="friend" type="number" value="'+num(r.friend)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="income" type="number" value="'+parseNum(r.income)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="rent" type="number" value="'+parseNum(r.rent)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="loan" type="number" value="'+parseNum(r.loan)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="family" type="number" value="'+parseNum(r.family)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="food" type="number" value="'+parseNum(r.food)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="phone" type="number" value="'+parseNum(r.phone)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="travel" type="number" value="'+parseNum(r.travel)+'" /></td>' +
+        '<td class="right"><input class="plan-input" data-plan="'+idx+'" data-field="friend" type="number" value="'+parseNum(r.friend)+'" /></td>' +
         '<td class="right"><strong>' + fmt(total) + '</strong></td>' +
         '<td class="right" style="font-weight:800;color:' + (bal>=0?'var(--green)':'var(--red)') + '">' + fmt(bal) + '</td>' +
       '</tr>';
     }).join('');
-    const totalIncome = rows.reduce((s,r)=>s+num(r.income),0);
-    const totalOut = rows.reduce((s,r)=>s+num(r.rent)+num(r.loan)+num(r.family)+num(r.food)+num(r.phone)+num(r.travel)+num(r.friend),0);
+    const totalIncome = rows.reduce((s,r)=>s+parseNum(r.income),0);
+    const totalOut = rows.reduce((s,r)=>s+parseNum(r.rent)+parseNum(r.loan)+parseNum(r.family)+parseNum(r.food)+parseNum(r.phone)+parseNum(r.travel)+parseNum(r.friend),0);
     const totalBal = totalIncome - totalOut;
     const jan = rows[0] || {};
-    const janBal = num(jan.income) - (num(jan.rent)+num(jan.loan)+num(jan.family)+num(jan.food)+num(jan.phone)+num(jan.travel)+num(jan.friend));
+    const janBal = parseNum(jan.income) - (parseNum(jan.rent)+parseNum(jan.loan)+parseNum(jan.family)+parseNum(jan.food)+parseNum(jan.phone)+parseNum(jan.travel)+parseNum(jan.friend));
     $('sixMonthNote').innerHTML = '<strong>6-month total:</strong> Income ' + fmt(totalIncome) + ' · Outflow ' + fmt(totalOut) + ' · Balance ' + fmt(totalBal) + '. <br><span class="muted">Edit the numbers above to plan your next 6 months. Balances update automatically.</span>';
   }
   function bindPlan6() {
@@ -1004,6 +1055,223 @@
     });
   }
 
+  // ---------- Accounts (auth) ----------
+  let authMode = 'login';
+
+  function setAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    $$('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.authTab === authMode));
+    $('authTitle').textContent = authMode === 'register' ? 'Create your account' : 'Welcome back';
+    $('authSubtitle').textContent = authMode === 'register'
+      ? 'Create a free account to sync your budget across devices.'
+      : 'Sign in to sync your budget across devices.';
+    $('authNameField').style.display = authMode === 'register' ? '' : 'none';
+    $('authSubmitBtn').textContent = authMode === 'register' ? 'Create account' : 'Sign in';
+    $('authPassword').setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
+    $('authError').style.display = 'none';
+  }
+
+  function openAuthModal(mode) {
+    setAuthMode(mode || 'login');
+    $('authEmail').value = '';
+    $('authPassword').value = '';
+    $('authName').value = '';
+    $('authModal').classList.add('show');
+    setTimeout(() => { try { $('authEmail').focus(); } catch (e) { /* ignore */ } }, 60);
+  }
+
+  function closeAuthModal() { $('authModal').classList.remove('show'); }
+
+  function setAuthError(msg) {
+    const el = $('authError');
+    if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+    el.textContent = msg; el.style.display = '';
+  }
+
+  function renderAuthUI() {
+    const label = $('accountLabel');
+    const avatar = $('accountAvatar');
+    if (currentUser) {
+      const name = currentUser.name || currentUser.email;
+      label.textContent = (currentUser.name ? currentUser.name.split(' ')[0] : currentUser.email.split('@')[0]) + (currentUser.role === 'admin' ? ' · Admin' : '');
+      avatar.textContent = (name || 'U').trim().charAt(0).toUpperCase();
+      $('accountBtn').classList.add('signed-in');
+      $('accountBtn').title = 'Signed in as ' + currentUser.email + ' — click to manage account';
+      $('accountBoxTitle').textContent = 'Signed in as ' + currentUser.email + (currentUser.role === 'admin' ? ' (Admin)' : '');
+      $('accountBoxDesc').textContent = 'Your budget data is synced to the cloud database and available on every device you sign in from.';
+      $('settingsSignInBtn').style.display = 'none';
+      $('settingsSignOutBtn').style.display = '';
+      $('navUsage').style.display = currentUser.role === 'admin' ? '' : 'none';
+    } else {
+      label.textContent = 'Sign in';
+      avatar.textContent = '👤';
+      $('accountBtn').classList.remove('signed-in');
+      $('accountBtn').title = 'Sign in or create an account';
+      $('accountBoxTitle').textContent = 'You are browsing as a guest';
+      $('accountBoxDesc').textContent = 'Your data is stored only in this browser. Create a free account to sync it to the cloud and access it from any device.';
+      $('settingsSignInBtn').style.display = '';
+      $('settingsSignOutBtn').style.display = 'none';
+      $('navUsage').style.display = 'none';
+    }
+  }
+
+  async function loadCloudStateAfterAuth() {
+    try {
+      const res = await fetch('/api/data', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.state && typeof data.state === 'object') {
+          state = Object.assign(defaultState(), data.state);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+          renderAll();
+          showSave('Synced to cloud');
+          return;
+        }
+      }
+    } catch (e) { /* fall through */ }
+    // Cloud has no data yet: keep whatever is on screen and push it up.
+    renderAll();
+    saveState(true);
+  }
+
+  async function submitAuth(e) {
+    if (e) e.preventDefault();
+    const email = $('authEmail').value.trim();
+    const password = $('authPassword').value;
+    const name = $('authName').value.trim();
+    if (!email || !password) { setAuthError('Email and password are required.'); return; }
+    if (authMode === 'register' && password.length < 8) { setAuthError('Password must be at least 8 characters.'); return; }
+    setAuthError('');
+    const btn = $('authSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = authMode === 'register' ? 'Creating account...' : 'Signing in...';
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: authMode, email, password, name, visitorId: visitorId() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      currentUser = data.user || null;
+      closeAuthModal();
+      renderAuthUI();
+      await loadCloudStateAfterAuth();
+      track('event', { event: authMode === 'register' ? 'signup' : 'signin' });
+    } catch (err) {
+      setAuthError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      btn.disabled = false;
+      setAuthMode(authMode);
+    }
+  }
+
+  async function signOut() {
+    try {
+      await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout', visitorId: visitorId() }) });
+    } catch (e) { /* ignore */ }
+    currentUser = null;
+    renderAuthUI();
+    showPage('dashboard');
+    showSave('Signed out (saved locally)');
+  }
+
+  function bindAuth() {
+    $('accountBtn').addEventListener('click', () => {
+      if (currentUser) showPage('settings');
+      else openAuthModal('login');
+    });
+    $('settingsSignInBtn').addEventListener('click', () => openAuthModal('login'));
+    $('settingsSignOutBtn').addEventListener('click', signOut);
+    $('authCloseBtn').addEventListener('click', closeAuthModal);
+    $('authModal').addEventListener('click', (e) => { if (e.target === $('authModal')) closeAuthModal(); });
+    $$('.auth-tab').forEach(t => t.addEventListener('click', () => setAuthMode(t.dataset.authTab)));
+    $('authForm').addEventListener('submit', submitAuth);
+  }
+
+  // ---------- Usage analytics (admin) ----------
+  function fmtDateTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function fmtDay(day) {
+    const d = new Date(day + 'T00:00:00Z');
+    return isNaN(d.getTime()) ? day : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  }
+  function timeAgo(iso) {
+    if (!iso) return '—';
+    const t = new Date(iso).getTime(); if (!t) return '—';
+    const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  async function renderUsage() {
+    const empty = $('usageEmpty');
+    if (!currentUser || currentUser.role !== 'admin') {
+      empty.style.display = ''; empty.textContent = 'Admin access required. Sign in with the admin account.';
+      return;
+    }
+    empty.style.display = 'none';
+    try {
+      const res = await fetch('/api/admin', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not load usage stats');
+      const t = data.totals || {};
+      $('usageUsers').textContent = t.users ?? 0;
+      $('usageUsersMeta').textContent = (t.signupsToday || 0) + ' new today';
+      $('usageActive').textContent = (t.activeUsers15m ?? 0) + ' users';
+      $('usageActiveMeta').textContent = (t.activeVisitors15m || 0) + ' visitors active in last 15 min';
+      $('usageViews').textContent = t.pageviewsToday ?? 0;
+      $('usageViewsMeta').textContent = (t.visitorsToday || 0) + ' unique today · ' + (t.pageviewsTotal || 0) + ' all time';
+      $('usageChats').textContent = t.chatsToday ?? 0;
+      $('usageChatsMeta').textContent = (t.chatsTotal || 0) + ' all time · ' + (t.loginsToday || 0) + ' logins today';
+      $('usageUpdated').textContent = 'Updated ' + fmtDateTime(data.generatedAt) + ' · DB: ' + (data.db || '—');
+
+      const daily = data.daily || [];
+      const max = Math.max(1, ...daily.map(d => d.pageviews || 0));
+      $('usageDaily').innerHTML = daily.map(d => {
+        const h = Math.max(4, Math.round(((d.pageviews || 0) / max) * 100));
+        return '<div class="usage-bar-col" title="' + esc(d.date) + ' — ' + (d.pageviews || 0) + ' views, ' + (d.visitors || 0) + ' visitors, ' + (d.chats || 0) + ' chats">' +
+          '<div class="usage-bar-count">' + (d.pageviews || 0) + '</div>' +
+          '<div class="usage-bar-track"><div class="usage-bar-fill" style="height:' + h + '%"></div></div>' +
+          '<div class="usage-bar-label">' + esc(fmtDay(d.date)) + '</div></div>';
+      }).join('');
+
+      const events = data.events || [];
+      $('usageEventsBody').innerHTML = events.length ? events.map(ev => {
+        const who = ev.email || (ev.visitorId ? 'Guest ' + ev.visitorId.slice(-4) : 'Guest');
+        let details = ev.path || '';
+        if (ev.meta && ev.meta.view) details = 'page: ' + ev.meta.view;
+        if (ev.meta && ev.meta.mode) details = 'AI mode: ' + ev.meta.mode;
+        return '<tr><td>' + esc(timeAgo(ev.createdAt)) + '</td><td><span class="event-pill ev-' + esc(ev.type) + '">' + esc(ev.type) + '</span></td><td>' + esc(who) + '</td><td class="muted">' + esc(details) + '</td></tr>';
+      }).join('') : '<tr><td colspan="4" class="empty">No activity yet.</td></tr>';
+
+      const users = data.users || [];
+      $('usageUsersBody').innerHTML = users.length ? users.map(u =>
+        '<tr><td>' + esc(u.email) + (u.name ? ' <span class="muted">(' + esc(u.name) + ')</span>' : '') + '</td>' +
+        '<td><span class="role-pill role-' + esc(u.role) + '">' + esc(u.role) + '</span></td>' +
+        '<td>' + esc(fmtDateTime(u.createdAt)) + '</td>' +
+        '<td>' + esc(fmtDateTime(u.lastLoginAt)) + '</td>' +
+        '<td title="' + esc(u.lastSeen || '') + '">' + esc(timeAgo(u.lastSeen)) + '</td>' +
+        '<td class="right">' + (u.pageviews || 0) + '</td>' +
+        '<td class="right">' + (u.chats || 0) + '</td>' +
+        '<td>' + (u.hasData ? '✅ saved' : '—') + '</td></tr>'
+      ).join('') : '<tr><td colspan="8" class="empty">No users yet.</td></tr>';
+
+      const chats = data.chats || [];
+      $('usageChatsBody').innerHTML = chats.length ? chats.map(c =>
+        '<tr><td>' + esc(timeAgo(c.createdAt)) + '</td><td>' + esc(c.email || 'Guest') + '</td><td><span class="event-pill ev-chat">' + esc(c.mode || '—') + '</span></td><td>' + esc(c.question) + '</td></tr>'
+      ).join('') : '<tr><td colspan="4" class="empty">No AI questions yet.</td></tr>';
+    } catch (e) {
+      empty.style.display = ''; empty.textContent = 'Could not load usage stats: ' + (e.message || 'unknown error');
+    }
+  }
+
   // ---------- Global UI ----------
   function bindNav() {
     $$('.nav-item').forEach(btn => btn.addEventListener('click', () => showPage(btn.dataset.page)));
@@ -1020,6 +1288,8 @@
     $('cancelModalBtn').addEventListener('click', () => $('expenseModal').classList.remove('show'));
     $('goToExpensesBtn').addEventListener('click', () => { $('expenseModal').classList.remove('show'); showPage('expenses'); });
     $('expenseModal').addEventListener('click', (e) => { if (e.target === $('expenseModal')) $('expenseModal').classList.remove('show'); });
+    const usageBtn = $('usageRefreshBtn');
+    if (usageBtn) usageBtn.addEventListener('click', renderUsage);
   }
 
   function setDefaultDates() {
@@ -1053,7 +1323,7 @@
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, month: currentMonth, state: state })
+        body: JSON.stringify({ question: q, month: currentMonth, state: state, visitorId: visitorId() })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Chat failed');
@@ -1073,7 +1343,7 @@
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
     });
-    ('.quick-q').forEach(btn => btn.addEventListener('click', () => sendChat(btn.dataset.q || btn.textContent)));
+    $$('.quick-q').forEach(btn => btn.addEventListener('click', () => sendChat(btn.dataset.q || btn.textContent)));
   }
 
   async function init() {
@@ -1086,11 +1356,15 @@
     bindGoals();
     bindBills();
     bindSettings();
+    bindAuth();
     bindChat();
     bindPlan6();
+    renderAuthUI();
     setDefaultDates();
     refreshCategoryOptions();
     renderAll();
+    track('pageview', { first: true });
+    showSave(currentUser ? 'Synced to cloud' : 'Saved locally');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

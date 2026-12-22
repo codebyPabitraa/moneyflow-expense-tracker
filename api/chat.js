@@ -134,10 +134,32 @@ module.exports = async function handler(req, res) {
     return;
   }
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const question = String(body.question || '').trim();
-    if (!question) return res.status(400).json({ error: 'Question is required' });
-    const data = body.state || {};
+    const { readBody, sendJson, rateLimit, clientIp, trimStr } = require('../lib/util');
+    const ip = clientIp(req);
+    if (!rateLimit('chat:' + ip, 40, 60 * 1000)) return sendJson(res, 429, { error: 'Too many questions. Please wait a minute and try again.' });
+    const body = readBody(req);
+    const question = trimStr(body.question, 2000);
+    if (!question) return sendJson(res, 400, { error: 'Question is required' });
+
+    // Identify the signed-in user (optional) for logging and server-side state.
+    let user = null;
+    let authLib = null;
+    let dbLib = null;
+    try {
+      authLib = require('../lib/auth');
+      dbLib = require('../lib/db');
+      user = await authLib.getSessionUser(req);
+    } catch (e) { /* DB unavailable: continue anonymously */ }
+
+    let data = body.state && typeof body.state === 'object' ? body.state : null;
+    if (!data && user && dbLib) {
+      try {
+        const row = await dbLib.get('SELECT state FROM user_data WHERE user_id = ?', [user.id]);
+        if (row) data = JSON.parse(row.state);
+      } catch (e) { /* ignore */ }
+    }
+    if (!data) data = {};
+
     const context = buildFinancialContext(data);
     let answer = null;
     let mode = 'rule-based';
@@ -153,7 +175,15 @@ module.exports = async function handler(req, res) {
     } else {
       answer = ruleBasedAdvice(question, data);
     }
-    res.status(200).json({ ok: true, mode, answer });
+
+    // Analytics (never breaks the response).
+    try {
+      const { logChat, logEvent } = require('../lib/events');
+      await logChat({ userId: user ? user.id : null, question, answer, mode });
+      await logEvent({ req, userId: user ? user.id : null, visitorId: body.visitorId, type: 'chat', path: '/api/chat', meta: { mode } });
+    } catch (e) { /* ignore */ }
+
+    return sendJson(res, 200, { ok: true, mode, answer });
   } catch (e) {
     res.status(500).json({ error: 'Chat failed', detail: e.message });
   }

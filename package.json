@@ -2,7 +2,7 @@
   "name": "moneyflow-dynamic",
   "version": "1.0.0",
   "private": true,
-  "description": "Expense and budget tracker with 50-30-20 budgeting and optional AI advisor",
+  "description": "MoneyFlow — full-stack expense & budget tracker with accounts, cloud sync, admin usage analytics, and optional AI advisor",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "dotenv": "^18.0.10",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
   }
 }
