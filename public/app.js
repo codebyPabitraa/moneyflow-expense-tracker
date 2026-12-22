@@ -62,6 +62,7 @@
       if (res.ok) {
         const parsed = await res.json();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed)); // local cache
+        serverDataAvailable = true;
         return Object.assign(defaultState(), parsed);
       }
     } catch (e) { /* server not available, fallback */ }
@@ -77,6 +78,7 @@
   }
 
   let state = defaultState();
+  let serverDataAvailable = false;
   let currentMonth = monthISO();
   let editingExpenseBill = null; // dataURL for form
 
@@ -86,6 +88,10 @@
     showSave('Saving...');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
+      if (!serverDataAvailable) {
+        showSave('Saved locally');
+        return;
+      }
       try {
         const res = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) });
         if (!res.ok) throw new Error('Server save failed');

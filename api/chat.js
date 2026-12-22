@@ -104,7 +104,9 @@ async function callLLM(question, context) {
   if (!apiKey) return null;
   const isGroq = !!groqKey || (process.env.LLM_PROVIDER || '').toLowerCase() === 'groq';
   const base = (process.env.LLM_BASE_URL || process.env.OPENAI_BASE_URL || (isGroq ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1')).replace(/\/$/, '');
-  const model = process.env.LLM_MODEL || process.env.OPENAI_MODEL || (isGroq ? 'openai/gpt-oss-120b' : 'gpt-4o-mini');
+  const fallbackModel = isGroq ? 'openai/gpt-oss-120b' : 'gpt-4o-mini';
+  const configuredModel = process.env.LLM_MODEL || process.env.OPENAI_MODEL || '';
+  const model = /^[A-Za-z0-9._:\/-]+$/.test(configuredModel) && !configuredModel.startsWith('gsk_') ? configuredModel : fallbackModel;
   const body = {
     model,
     temperature: 0.3,
