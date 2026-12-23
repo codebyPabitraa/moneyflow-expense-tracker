@@ -409,3 +409,9 @@ a { color: var(--indigo); }
 .bp-label { font-size: 12px; font-weight: 700; opacity: 0.9; text-transform: uppercase; letter-spacing: 0.04em; }
 .bp-value { font-size: 22px; font-weight: 800; margin: 4px 0 2px; }
 .bp-sub { font-size: 12px; opacity: 0.88; }
+
+/* --- Charts, Amortization, Auth Info --- */
+.chart-wrap { position: relative; height: 260px; width: 100%; }
+.amort-wrap { margin-bottom: 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; }
+.amort-wrap summary { cursor: pointer; font-weight: 700; color: #4338ca; font-size: 14px; }
+.auth-info { padding: 10px 12px; border-radius: 10px; background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 600; border: 1px solid #c7d2fe; }

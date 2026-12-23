@@ -2,10 +2,16 @@
  * GET            -> current user (or null) + deployment info
  * POST {action}  -> register | login | logout
  */
+const crypto = require('crypto');
 const db = require('../lib/db');
 const auth = require('../lib/auth');
+const { sendOtpEmail } = require('../lib/mail');
 const { logEvent } = require('../lib/events');
 const { readBody, sendJson, rateLimit, clientIp, isEmail, trimStr } = require('../lib/util');
+
+function hashOtp(code) {
+  return crypto.createHash('sha256').update(String(code)).digest('hex');
+}
 
 module.exports = async function handler(req, res) {
   const method = (req.method || 'GET').toUpperCase();
@@ -79,6 +85,66 @@ module.exports = async function handler(req, res) {
       await auth.destroySession(req, res);
       if (user) await logEvent({ req, userId: user.id, visitorId: body.visitorId, type: 'logout', path: '/api/auth' });
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (action === 'send_otp') {
+      if (!rateLimit('otp:' + ip, 8, 10 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many OTP requests. Try again in a few minutes.' });
+      const email = trimStr(body.email, 254).toLowerCase();
+      const purpose = body.purpose === 'verify' ? 'verify' : 'reset';
+      if (!isEmail(email)) return sendJson(res, 400, { error: 'Please enter a valid email address.' });
+      if (purpose === 'reset') {
+        const existing = await db.get('SELECT id FROM users WHERE email = ?', [email]);
+        if (!existing) return sendJson(res, 200, { ok: true, message: 'If that email exists, a 6-digit OTP has been sent.' });
+      }
+      const code = String(crypto.randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      await db.run(
+        'INSERT INTO otps (id, email, code_hash, purpose, expires_at, used, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+        [db.uid(), email, hashOtp(code), purpose, expiresAt, db.nowIso()]
+      );
+      const mailRes = await sendOtpEmail({ to: email, code, purpose });
+      await logEvent({ req, visitorId: body.visitorId, type: 'otp_sent', path: '/api/auth', meta: { purpose, sent: mailRes.sent } });
+      if (!mailRes.configured) {
+        return sendJson(res, 200, {
+          ok: true,
+          mailConfigured: false,
+          message: 'OTP generated (email provider not configured yet — add RESEND_API_KEY in Vercel to email users directly).'
+        });
+      }
+      return sendJson(res, 200, { ok: true, mailConfigured: true, message: 'A 6-digit OTP has been sent to your email.' });
+    }
+
+    if (action === 'reset_password') {
+      if (!rateLimit('reset:' + ip, 10, 10 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many attempts. Try again later.' });
+      const email = trimStr(body.email, 254).toLowerCase();
+      const code = trimStr(body.code, 10);
+      const newPassword = String(body.newPassword || '');
+      if (!isEmail(email) || !code) return sendJson(res, 400, { error: 'Email and OTP code are required.' });
+      if (newPassword.length < 8) return sendJson(res, 400, { error: 'New password must be at least 8 characters.' });
+      const otpRow = await db.get(
+        'SELECT * FROM otps WHERE email = ? AND purpose = ? AND used = 0 ORDER BY created_at DESC LIMIT 1',
+        [email, 'reset']
+      );
+      if (!otpRow || otpRow.code_hash !== hashOtp(code) || new Date(otpRow.expires_at).getTime() < Date.now()) {
+        return sendJson(res, 400, { error: 'Invalid or expired OTP code.' });
+      }
+      await db.run('UPDATE otps SET used = 1 WHERE id = ?', [otpRow.id]);
+      const user = await db.get('SELECT id FROM users WHERE email = ?', [email]);
+      if (!user) return sendJson(res, 404, { error: 'Account not found.' });
+      await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [auth.hashPassword(newPassword), user.id]);
+      await db.run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+      await logEvent({ req, userId: user.id, visitorId: body.visitorId, type: 'password_reset', path: '/api/auth' });
+      return sendJson(res, 200, { ok: true, message: 'Password updated. Please sign in with your new password.' });
+    }
+
+    if (action === 'delete_account') {
+      const user = await auth.getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Please sign in first.' });
+      await db.run('DELETE FROM user_data WHERE user_id = ?', [user.id]);
+      await db.run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+      await db.run('DELETE FROM users WHERE id = ?', [user.id]);
+      await auth.destroySession(req, res);
+      return sendJson(res, 200, { ok: true, message: 'Your account and saved data have been deleted.' });
     }
 
     return sendJson(res, 400, { error: 'Unknown action' });

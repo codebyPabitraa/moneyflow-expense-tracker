@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Money Management - 50/30/20 Budget</title>
+  <title>MoneyFlow — Smart Money Planner</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -101,6 +104,27 @@
               </div>
             </div>
             <div class="suggestions" id="suggestionsList"></div>
+          </div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Spending by Category</h2>
+                <p class="muted">Interactive breakdown for the selected month.</p>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>6-Month Cash Flow</h2>
+                <p class="muted">Income vs. Outflow vs. Balance projection.</p>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="cashflowChart"></canvas></div>
           </div>
         </div>
 
@@ -237,6 +261,8 @@
               <p class="muted">Filter and review your expenses for the selected month.</p>
             </div>
             <div class="filters">
+              <button type="button" class="btn btn-ghost btn-small" id="copyRecurringBtn" title="Copy monthly recurring expenses into selected month">↻ Copy recurring</button>
+              <button type="button" class="btn btn-ghost btn-small" id="exportExpensesCsvBtn" title="Download expenses as CSV (opens in Excel)">↓ Export CSV</button>
               <select id="filterBucket">
                 <option value="all">All buckets</option>
                 <option value="need">Needs</option>
@@ -355,6 +381,15 @@
             <div class="field field-action"><span>&nbsp;</span><button class="btn btn-primary" type="submit">Save loan</button></div>
           </form>
           <div class="emi-preview" id="emiPreview" style="display:none;"></div>
+          <details class="amort-wrap" id="amortWrap" style="display:none;">
+            <summary>View month-by-month amortization schedule</summary>
+            <div class="table-wrap" style="max-height:280px;overflow:auto;margin-top:10px;">
+              <table class="table">
+                <thead><tr><th>Month</th><th class="right">EMI</th><th class="right">Principal</th><th class="right">Interest</th><th class="right">Balance</th></tr></thead>
+                <tbody id="amortBody"></tbody>
+              </table>
+            </div>
+          </details>
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Loan</th><th>EMI</th><th>Period</th><th>Progress</th><th class="right">Outstanding</th><th></th></tr></thead>
@@ -520,7 +555,10 @@
               <h2>Who is using MoneyFlow?</h2>
               <p class="muted">Live analytics from the database. Only admins can see this page. <span id="usageUpdated"></span></p>
             </div>
-            <button class="btn btn-primary" id="usageRefreshBtn" type="button">↻ Refresh</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-ghost" id="usageExportCsvBtn" type="button">↓ Export CSV</button>
+              <button class="btn btn-primary" id="usageRefreshBtn" type="button">↻ Refresh</button>
+            </div>
           </div>
           <div class="usage-empty" id="usageEmpty" style="display:none"></div>
         </div>
@@ -589,6 +627,7 @@
             <div class="account-box-actions">
               <button class="btn btn-primary" id="settingsSignInBtn" type="button">Sign in / Create account</button>
               <button class="btn btn-ghost" id="settingsSignOutBtn" type="button" style="display:none">Sign out</button>
+              <button class="btn btn-danger" id="settingsDeleteAccountBtn" type="button" style="display:none">Delete account</button>
             </div>
           </div>
         </div>
@@ -647,12 +686,20 @@
       <div class="auth-tabs">
         <button class="auth-tab active" data-auth-tab="login" type="button">Sign in</button>
         <button class="auth-tab" data-auth-tab="register" type="button">Create account</button>
+        <button class="auth-tab" data-auth-tab="reset" type="button">Forgot password</button>
       </div>
       <form id="authForm" class="auth-form">
         <label class="field" id="authNameField" style="display:none"><span>Name (optional)</span><input type="text" id="authName" autocomplete="name" placeholder="Your name" /></label>
         <label class="field"><span>Email</span><input type="email" id="authEmail" autocomplete="email" placeholder="you@example.com" required /></label>
-        <label class="field"><span>Password</span><input type="password" id="authPassword" autocomplete="current-password" placeholder="At least 8 characters" minlength="6" required /></label>
+        <label class="field" id="authOtpField" style="display:none"><span>6-digit OTP code</span>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="authOtpCode" maxlength="6" placeholder="123456" style="flex:1;" />
+            <button class="btn btn-ghost btn-small" id="authSendOtpBtn" type="button">Send OTP</button>
+          </div>
+        </label>
+        <label class="field" id="authPasswordField"><span id="authPasswordLabel">Password</span><input type="password" id="authPassword" autocomplete="current-password" placeholder="At least 8 characters" minlength="6" required /></label>
         <div class="auth-error" id="authError" style="display:none"></div>
+        <div class="auth-info" id="authInfo" style="display:none"></div>
         <button class="btn btn-primary auth-submit" id="authSubmitBtn" type="submit">Sign in</button>
       </form>
       <p class="help-text">Your password is hashed (scrypt) and never stored in plain text. The first account created becomes the admin who can view usage analytics.</p>

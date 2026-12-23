@@ -36,6 +36,28 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8')); console.log('package.json OK')"
           node -e "JSON.parse(require('fs').readFileSync('vercel.json', 'utf8')); console.log('vercel.json OK')"
 
+      - name: API smoke test (SQLite)
+        run: |
+          node -e "
+            const app = require('./server');
+            const server = app.listen(0, async () => {
+              const port = server.address().port;
+              try {
+                const h = await fetch('http://127.0.0.1:' + port + '/api/health');
+                const hj = await h.json();
+                if (!h.ok || !hj.ok) throw new Error('health failed: ' + JSON.stringify(hj));
+                const a = await fetch('http://127.0.0.1:' + port + '/api/auth');
+                const aj = await a.json();
+                if (!a.ok || !aj.ok) throw new Error('auth failed: ' + JSON.stringify(aj));
+                console.log('Smoke test OK:', hj, aj);
+                server.close(() => process.exit(0));
+              } catch (err) {
+                console.error(err);
+                server.close(() => process.exit(1));
+              }
+            });
+          "
+
   deploy:
     name: Deploy to Vercel
     needs: ci

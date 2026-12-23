@@ -318,6 +318,83 @@
       </tr>`).join('') : `<tr><td colspan="5" class="empty">No expenses for this month yet.</td></tr>`;
 
     renderUpcoming();
+    renderCharts(ym);
+  }
+
+  let catChartInst = null;
+  let cfChartInst = null;
+  function renderCharts(ym) {
+    if (typeof Chart === 'undefined') return;
+    // Category spending donut
+    const catCanvas = $('categoryChart');
+    if (catCanvas) {
+      const exps = getMonthExpenses(ym);
+      const map = {};
+      exps.forEach(e => {
+        const k = e.category || 'Other';
+        map[k] = (map[k] || 0) + parseNum(e.amount);
+      });
+      const labels = Object.keys(map);
+      const vals = Object.values(map);
+      if (catChartInst) catChartInst.destroy();
+      catChartInst = new Chart(catCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: labels.length ? labels : ['No expenses'],
+          datasets: [{
+            data: vals.length ? vals : [1],
+            backgroundColor: vals.length
+              ? ['#4f46e5', '#ec4899', '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16']
+              : ['#e2e8f0'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } }
+        }
+      });
+    }
+    // 6-month cash flow bar/line chart
+    const cfCanvas = $('cashflowChart');
+    if (cfCanvas) {
+      const rows = (state.sixMonthPlan || []).slice(0, 6);
+      const labels = rows.map(r => r.label || r.month || '');
+      const incomes = rows.map(r => parseNum(r.income));
+      const outflows = rows.map(r => parseNum(r.rent) + parseNum(r.loan) + parseNum(r.family) + parseNum(r.food) + parseNum(r.phone) + parseNum(r.travel) + parseNum(r.other));
+      const balances = rows.map((r, i) => incomes[i] - outflows[i]);
+      if (cfChartInst) cfChartInst.destroy();
+      cfChartInst = new Chart(cfCanvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Income', data: incomes, backgroundColor: 'rgba(16,185,129,0.75)', borderRadius: 6 },
+            { label: 'Outflow', data: outflows, backgroundColor: 'rgba(239,68,68,0.7)', borderRadius: 6 },
+            { label: 'Balance', data: balances, type: 'line', borderColor: '#4f46e5', backgroundColor: '#4f46e5', tension: 0.3, fill: false }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const escCsv = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [headers.map(escCsv).join(',')];
+    rows.forEach(r => lines.push(r.map(escCsv).join(',')));
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
   }
 
   function pillForBucket(bucket, totals, targets) {
@@ -877,8 +954,26 @@
             <div class="emi-stat"><span>Total Payable</span><strong>${fmt(res.totalPayable)}</strong></div>
           `;
         }
-      } else if (preview) {
-        preview.style.display = 'none';
+        const amortWrap = $('amortWrap');
+        const amortBody = $('amortBody');
+        if (amortWrap && amortBody) {
+          amortWrap.style.display = '';
+          const rMon = r / 12 / 100;
+          let bal = p;
+          const rowsHtml = [];
+          const cap = Math.min(m, 60);
+          for (let i = 1; i <= cap && bal > 0.5; i++) {
+            const interest = bal * rMon;
+            const prin = Math.min(bal, res.emi - interest);
+            bal = Math.max(0, bal - prin);
+            rowsHtml.push(`<tr><td>${i}</td><td class="right">${fmt(res.emi)}</td><td class="right">${fmt(Math.round(prin))}</td><td class="right">${fmt(Math.round(interest))}</td><td class="right">${fmt(Math.round(bal))}</td></tr>`);
+          }
+          if (m > 60) rowsHtml.push(`<tr><td colspan="5" class="muted">Showing first 60 of ${m} months.</td></tr>`);
+          amortBody.innerHTML = rowsHtml.join('');
+        }
+      } else {
+        if (preview) preview.style.display = 'none';
+        if ($('amortWrap')) $('amortWrap').style.display = 'none';
       }
     }
     $('loanForm').addEventListener('submit', (e) => {
@@ -1197,16 +1292,31 @@
   let authMode = 'login';
 
   function setAuthMode(mode) {
-    authMode = mode === 'register' ? 'register' : 'login';
+    authMode = (mode === 'register' || mode === 'reset') ? mode : 'login';
     $$('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.authTab === authMode));
-    $('authTitle').textContent = authMode === 'register' ? 'Create your account' : 'Welcome back';
-    $('authSubtitle').textContent = authMode === 'register'
-      ? 'Create a free account to sync your budget across devices.'
-      : 'Sign in to sync your budget across devices.';
+    if (authMode === 'register') {
+      $('authTitle').textContent = 'Create your account';
+      $('authSubtitle').textContent = 'Create a free account to sync your budget across devices.';
+      $('authSubmitBtn').textContent = 'Create account';
+      $('authPasswordLabel').textContent = 'Password';
+      $('authPassword').setAttribute('autocomplete', 'new-password');
+    } else if (authMode === 'reset') {
+      $('authTitle').textContent = 'Reset your password';
+      $('authSubtitle').textContent = 'We will send a 6-digit OTP to your email.';
+      $('authSubmitBtn').textContent = 'Reset password';
+      $('authPasswordLabel').textContent = 'New password';
+      $('authPassword').setAttribute('autocomplete', 'new-password');
+    } else {
+      $('authTitle').textContent = 'Welcome back';
+      $('authSubtitle').textContent = 'Sign in to sync your budget across devices.';
+      $('authSubmitBtn').textContent = 'Sign in';
+      $('authPasswordLabel').textContent = 'Password';
+      $('authPassword').setAttribute('autocomplete', 'current-password');
+    }
     $('authNameField').style.display = authMode === 'register' ? '' : 'none';
-    $('authSubmitBtn').textContent = authMode === 'register' ? 'Create account' : 'Sign in';
-    $('authPassword').setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
+    if ($('authOtpField')) $('authOtpField').style.display = authMode === 'reset' ? '' : 'none';
     $('authError').style.display = 'none';
+    if ($('authInfo')) $('authInfo').style.display = 'none';
   }
 
   function openAuthModal(mode) {
@@ -1239,6 +1349,7 @@
       $('accountBoxDesc').textContent = 'Your budget data is synced to the cloud database and available on every device you sign in from.';
       $('settingsSignInBtn').style.display = 'none';
       $('settingsSignOutBtn').style.display = '';
+      if ($('settingsDeleteAccountBtn')) $('settingsDeleteAccountBtn').style.display = '';
       $('navUsage').style.display = currentUser.role === 'admin' ? '' : 'none';
     } else {
       label.textContent = 'Sign in';
@@ -1249,6 +1360,7 @@
       $('accountBoxDesc').textContent = 'Your data is stored only in this browser. Create a free account to sync it to the cloud and access it from any device.';
       $('settingsSignInBtn').style.display = '';
       $('settingsSignOutBtn').style.display = 'none';
+      if ($('settingsDeleteAccountBtn')) $('settingsDeleteAccountBtn').style.display = 'none';
       $('navUsage').style.display = 'none';
     }
   }
@@ -1278,12 +1390,27 @@
     const password = $('authPassword').value;
     const name = $('authName').value.trim();
     if (!email || !password) { setAuthError('Email and password are required.'); return; }
-    if (authMode === 'register' && password.length < 8) { setAuthError('Password must be at least 8 characters.'); return; }
+    if ((authMode === 'register' || authMode === 'reset') && password.length < 8) { setAuthError('Password must be at least 8 characters.'); return; }
     setAuthError('');
+    if ($('authInfo')) $('authInfo').style.display = 'none';
     const btn = $('authSubmitBtn');
     btn.disabled = true;
-    btn.textContent = authMode === 'register' ? 'Creating account...' : 'Signing in...';
+    btn.textContent = authMode === 'register' ? 'Creating account...' : (authMode === 'reset' ? 'Resetting password...' : 'Signing in...');
     try {
+      if (authMode === 'reset') {
+        const code = ($('authOtpCode') && $('authOtpCode').value.trim()) || '';
+        if (!code) throw new Error('Please enter the 6-digit OTP sent to your email.');
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset_password', email, code, newPassword: password, visitorId: visitorId() })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not reset password.');
+        setAuthMode('login');
+        if ($('authInfo')) { $('authInfo').textContent = data.message || 'Password updated! Sign in now.'; $('authInfo').style.display = ''; }
+        return;
+      }
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1300,7 +1427,7 @@
       setAuthError(err.message || 'Something went wrong. Please try again.');
     } finally {
       btn.disabled = false;
-      setAuthMode(authMode);
+      if (authMode !== 'login' || ($('authInfo') && $('authInfo').style.display === 'none')) setAuthMode(authMode);
     }
   }
 
@@ -1321,6 +1448,88 @@
     });
     $('settingsSignInBtn').addEventListener('click', () => openAuthModal('login'));
     $('settingsSignOutBtn').addEventListener('click', signOut);
+    if ($('settingsDeleteAccountBtn')) {
+      $('settingsDeleteAccountBtn').addEventListener('click', async () => {
+        if (!confirm('Permanently delete your account and all saved cloud data? This cannot be undone.')) return;
+        const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete_account' }) });
+        if (res.ok) {
+          currentUser = null;
+          renderAuthUI();
+          showPage('dashboard');
+          showSave('Account deleted');
+        } else {
+          alert('Could not delete account. Please try again.');
+        }
+      });
+    }
+    if ($('authSendOtpBtn')) {
+      $('authSendOtpBtn').addEventListener('click', async () => {
+        const email = $('authEmail').value.trim();
+        if (!email) { setAuthError('Enter your email first.'); return; }
+        setAuthError('');
+        const btn = $('authSendOtpBtn');
+        btn.disabled = true; btn.textContent = 'Sending...';
+        try {
+          const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'send_otp', email, purpose: 'reset', visitorId: visitorId() })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Could not send OTP.');
+          if ($('authInfo')) { $('authInfo').textContent = data.message || 'OTP sent!'; $('authInfo').style.display = ''; }
+        } catch (err) {
+          setAuthError(err.message || 'Could not send OTP.');
+        } finally {
+          btn.disabled = false; btn.textContent = 'Send OTP';
+        }
+      });
+    }
+    if ($('exportExpensesCsvBtn')) {
+      $('exportExpensesCsvBtn').addEventListener('click', () => {
+        const exps = getMonthExpenses(currentMonth);
+        downloadCsv(
+          `moneyflow-expenses-${currentMonth}.csv`,
+          ['Date', 'Category', 'Bucket', 'Payment Mode', 'Recurring', 'Note', 'Amount'],
+          exps.map(e => [e.date, e.category, e.bucket, e.payment || '', e.recurring ? 'Yes' : 'No', e.note || '', e.amount])
+        );
+      });
+    }
+    if ($('copyRecurringBtn')) {
+      $('copyRecurringBtn').addEventListener('click', () => {
+        const rec = state.expenses.filter(e => e.recurring === 'yes' || e.recurring === true);
+        if (!rec.length) { alert('No recurring expenses found yet. Mark an expense as Recurring: Yes first.'); return; }
+        const existing = getMonthExpenses(currentMonth);
+        let added = 0;
+        const seen = new Set();
+        rec.forEach(e => {
+          const key = (e.category || '') + '|' + (e.note || '') + '|' + e.amount;
+          if (seen.has(key)) return;
+          seen.add(key);
+          const already = existing.some(x => (x.category || '') === (e.category || '') && (x.note || '') === (e.note || '') && parseNum(x.amount) === parseNum(e.amount));
+          if (!already) {
+            state.expenses.push({ ...e, id: uid(), date: currentMonth + '-01', bill: null });
+            added++;
+          }
+        });
+        if (added > 0) { saveState(); renderAll(); alert(`Copied ${added} recurring expense(s) into ${monthLabel(currentMonth)}.`); }
+        else { alert('All recurring expenses are already in this month.'); }
+      });
+    }
+    if ($('usageExportCsvBtn')) {
+      $('usageExportCsvBtn').addEventListener('click', async () => {
+        try {
+          const res = await fetch('/api/admin', { cache: 'no-store' });
+          if (!res.ok) return alert('Admin access required.');
+          const d = await res.json();
+          downloadCsv(
+            'moneyflow-usage-report.csv',
+            ['Email', 'Role', 'Joined', 'Last Login', 'Last Seen', 'Views', 'Chats', 'Has Data'],
+            (d.users || []).map(u => [u.email, u.role, u.createdAt, u.lastLoginAt, u.lastSeenAt, u.views, u.chats, u.hasData ? 'Yes' : 'No'])
+          );
+        } catch (e) { alert('Failed to export usage report.'); }
+      });
+    }
     $('authCloseBtn').addEventListener('click', closeAuthModal);
     $('authModal').addEventListener('click', (e) => { if (e.target === $('authModal')) closeAuthModal(); });
     $$('.auth-tab').forEach(t => t.addEventListener('click', () => setAuthMode(t.dataset.authTab)));
